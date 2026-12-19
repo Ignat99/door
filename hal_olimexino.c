@@ -1,11 +1,10 @@
-#define F_CPU 16000000UL
 #include "door_hal.h"
 #include <avr/io.h>
 #include <util/delay.h>
 #include <avr/pgmspace.h>
 #include <avr/eeprom.h>
 
-#define SSD1306_ADDR 0x3C  /* Стандартный I2C адрес MOD-OLED-128x64 */
+#define SSD1306_ADDR 0x3C
 #define MIN_US       900
 #define MAX_US       2100
 #define EEPROM_MAGIC 0xA55A
@@ -15,10 +14,9 @@ typedef struct {
     servo_cal_data_t data;
 } eeprom_storage_t;
 
-/* Размещение структуры в EEPROM ATmega32U4 */
 static eeprom_storage_t EEMEM ee_cal_storage;
+static bool g_mag_present = false;
 
-/* --- Компактный шрифт 8x16 во Flash --- */
 static const uint8_t font8x16[][16] PROGMEM = {
     {0x00,0xE0,0x10,0x08,0x08,0x10,0xE0,0x00, 0x00,0x0F,0x10,0x20,0x20,0x10,0x0F,0x00}, // 0
     {0x00,0x10,0x10,0xF8,0x00,0x00,0x00,0x00, 0x00,0x20,0x20,0x3F,0x20,0x20,0x00,0x00}, // 1
@@ -70,24 +68,67 @@ static void uart1_print_u16_2d(uint16_t val) {
     uart1_putc((char)('0' + (val % 10)));
 }
 
-/* --- Аппаратный I2C (TWI) --- */
+static void uart1_print_i16(int16_t val) {
+    uint16_t abs_v;
+    if (val < 0) {
+        uart1_putc('-');
+        abs_v = (uint16_t)(-(int32_t)val);
+    } else {
+        uart1_putc('+');
+        abs_v = (uint16_t)val;
+    }
+    char buf[6];
+    uint8_t idx = 0;
+    if (abs_v == 0) {
+        uart1_putc('0');
+        return;
+    }
+    while (abs_v > 0) {
+        buf[idx++] = (char)('0' + (abs_v % 10));
+        abs_v /= 10;
+    }
+    while (idx > 0) {
+        uart1_putc(buf[--idx]);
+    }
+}
+
+static void uart1_print_u32(uint32_t val) {
+    char buf[11];
+    uint8_t idx = 0;
+    if (val == 0) {
+        uart1_putc('0');
+        return;
+    }
+    while (val > 0) {
+        buf[idx++] = (char)('0' + (val % 10));
+        val /= 10;
+    }
+    while (idx > 0) {
+        uart1_putc(buf[--idx]);
+    }
+}
+
+/* --- Аппаратный I2C (TWI) 100 кГц --- */
 static void twi_init(void) {
+    /* Отключаем внутреннюю подтяжку к 5V на PD0 (SCL) и PD1 (SDA) */
     DDRD  &= ~((1 << PD0) | (1 << PD1));
     PORTD &= ~((1 << PD0) | (1 << PD1));
+
+    /* 100 кГц при F_CPU = 16 МГц: ((16000000 / 100000) - 16) / 2 = 72 */
     TWSR = 0x00;
-    TWBR = 12;
+    TWBR = 72;
     TWCR = (1 << TWEN);
 }
 
 static bool twi_start(uint8_t addr_rw) {
     TWCR = (1 << TWINT) | (1 << TWSTA) | (1 << TWEN);
-    uint16_t timeout = 10000;
+    uint16_t timeout = 5000;
     while (!(TWCR & (1 << TWINT))) {
         if (--timeout == 0) return false;
     }
     TWDR = addr_rw;
     TWCR = (1 << TWINT) | (1 << TWEN);
-    timeout = 10000;
+    timeout = 5000;
     while (!(TWCR & (1 << TWINT))) {
         if (--timeout == 0) return false;
     }
@@ -97,7 +138,7 @@ static bool twi_start(uint8_t addr_rw) {
 static void twi_write(uint8_t data) {
     TWDR = data;
     TWCR = (1 << TWINT) | (1 << TWEN);
-    uint16_t timeout = 10000;
+    uint16_t timeout = 5000;
     while (!(TWCR & (1 << TWINT))) {
         if (--timeout == 0) break;
     }
@@ -130,7 +171,6 @@ static void oled_clear(void) {
 }
 
 static void oled_init(void) {
-    _delay_ms(50);
     const uint8_t init_seq[] = {
         0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40,
         0x8D, 0x14, 0x20, 0x02, 0xA1, 0xC8, 0xDA, 0x12,
@@ -159,21 +199,30 @@ static void oled_draw_char8x16(uint8_t x, uint8_t page_top, uint8_t glyph_idx) {
 
 /* --- Реализация методов HAL --- */
 static void hw_init(void) {
+    /* 1. Включаем питание 3.3V на шине UEXT: пин D8 (PB4) = OUTPUT, LOW */
     DDRB  |= (1 << PB4);
     PORTB &= ~(1 << PB4);
 
+    /* 2. Кнопка BUT: пин PE2 на вход с подтяжкой */
     DDRE  &= ~(1 << PE2);
     PORTE |= (1 << PE2);
 
+    /* 3. Timer1 для ШИМ 50 Гц на пине D9 (PB5) */
     DDRB |= (1 << PB5);
     TCCR1A = (1 << COM1A1) | (1 << WGM11);
     TCCR1B = (1 << WGM13) | (1 << WGM12) | (1 << CS11);
     ICR1   = 39999;
     OCR1A  = 1500 * 2;
 
+    /* 4. UART1 и I2C */
     uart1_init();
     twi_init();
+
+    /* Ждем стабилизации питания 3.3V на UEXT */
+    _delay_ms(60);
+
     oled_init();
+    g_mag_present = mag_init();
 }
 
 static void hw_set_servo_pulse_us(uint16_t pulse_us) {
@@ -198,17 +247,37 @@ static void hw_oled_show_cal(uint16_t pulse_us, int8_t dir, bool moving) {
     oled_draw_char8x16(78, 4, 11);
 }
 
-static void hw_uart_show_status(uint16_t pulse_us, uint16_t min_us, uint16_t max_us, uint16_t delay_ms, bool moving) {
-    uart1_puts("\rPWM: ");
+static void hw_uart_show_status(uint16_t pulse_us, uint16_t min_us, uint16_t max_us,
+                                uint16_t delay_ms, bool moving,
+                                bool mag_present, const mag_data_t *mag) {
+    uart1_puts("\rPWM:");
     uart1_print_u16_4d(pulse_us);
-    uart1_puts(" us | Range[");
+    uart1_puts(" [");
     uart1_print_u16_4d(min_us);
     uart1_puts("..");
     uart1_print_u16_4d(max_us);
-    uart1_puts("] | Smooth: ");
+    uart1_puts("] Sm:");
     uart1_print_u16_2d(delay_ms);
-    uart1_puts("ms/step ");
-    uart1_puts(moving ? "[MOVE]" : "[IDLE]");
+    uart1_puts("ms ");
+    uart1_puts(moving ? "[MOV] " : "[IDL] ");
+
+    if (mag_present) {
+        if (mag != 0 && mag->valid) {
+            uart1_puts("| MAG X:");
+            uart1_print_i16(mag->x);
+            uart1_puts(" Y:");
+            uart1_print_i16(mag->y);
+            uart1_puts(" Z:");
+            uart1_print_i16(mag->z);
+            uart1_puts(" |M|:");
+            uart1_print_u32(mag->mag_sum);
+            uart1_puts("    ");
+        } else {
+            uart1_puts("| MAG: [I2C READ ERROR]          ");
+        }
+    } else {
+        uart1_puts("| MAG: N/A                       ");
+    }
 }
 
 static void hw_uart_print_msg(const char *msg) {
@@ -220,6 +289,20 @@ static int16_t hw_uart_read_char(void) {
         return (int16_t)UDR1;
     }
     return -1;
+}
+
+static bool hw_mag_is_present(void) {
+    return g_mag_present;
+}
+
+static bool hw_mag_reinit(void) {
+    g_mag_present = mag_init();
+    return g_mag_present;
+}
+
+static bool hw_mag_get_data(mag_data_t *out_data) {
+    if (!g_mag_present) return false;
+    return mag_read(out_data);
 }
 
 static bool hw_eeprom_load_cal(servo_cal_data_t *out_data) {
@@ -253,6 +336,9 @@ static const door_hal_t olimexino_hal = {
     .uart_show_status   = hw_uart_show_status,
     .uart_print_msg     = hw_uart_print_msg,
     .uart_read_char     = hw_uart_read_char,
+    .mag_is_present     = hw_mag_is_present,
+    .mag_reinit         = hw_mag_reinit,
+    .mag_get_data       = hw_mag_get_data,
     .eeprom_load_cal    = hw_eeprom_load_cal,
     .eeprom_save_cal    = hw_eeprom_save_cal,
     .delay_ms           = hw_delay_ms
