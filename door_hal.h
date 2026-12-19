@@ -9,6 +9,8 @@ typedef struct {
     void     (*set_servo_pulse_us)(uint16_t pulse_us);
     bool     (*read_cal_button)(void);
     void     (*oled_show_cal)(uint16_t pulse_us, int8_t dir, bool moving);
+    void     (*uart_show_cal)(uint16_t pulse_us, int8_t dir, bool moving);
+    int16_t  (*uart_read_char)(void);
     void     (*delay_ms)(uint16_t ms);
 } door_hal_t;
 
