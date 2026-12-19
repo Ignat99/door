@@ -29,6 +29,36 @@ static const uint8_t font8x16[][16] PROGMEM = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}  // ' ' (15)
 };
 
+/* --- Аппаратный UART1 (пины D0=RX1/PD2, D1=TX1/PD3, 115200 8-N-1) --- */
+static void uart1_init(void) {
+    /* 115200 бод при F_CPU = 16 МГц с удвоением скорости (U2X1 = 1): UBRR1 = 16 */
+    UCSR1A = (1 << U2X1);
+    UBRR1H = 0;
+    UBRR1L = 16;
+    UCSR1B = (1 << RXEN1) | (1 << TXEN1);
+    UCSR1C = (1 << UCSZ11) | (1 << UCSZ10); /* 8 бит, без чётности, 1 стоп-бит */
+}
+
+static void uart1_putc(char c) {
+    while (!(UCSR1A & (1 << UDRE1))) {
+        /* Ожидание освобождения буфера передатчика */
+    }
+    UDR1 = (uint8_t)c;
+}
+
+static void uart1_puts(const char *s) {
+    while (*s) {
+        uart1_putc(*s++);
+    }
+}
+
+static void uart1_print_u16(uint16_t val) {
+    uart1_putc((char)('0' + (val / 1000) % 10));
+    uart1_putc((char)('0' + (val / 100)  % 10));
+    uart1_putc((char)('0' + (val / 10)   % 10));
+    uart1_putc((char)('0' + (val % 10)));
+}
+
 /* --- Аппаратный I2C (TWI) --- */
 static void twi_init(void) {
     /* Отключаем внутреннюю подтяжку к 5V на PD0 (SCL) и PD1 (SDA) для защиты 3.3V OLED! */
@@ -149,7 +179,12 @@ static void hw_init(void) {
     ICR1   = 39999;
     OCR1A  = 1500 * 2;
 
-    /* 4. Инициализируем I2C и OLED */
+    /* 4. Инициализируем UART1 для USB-SERIAL-M (minicom) */
+    uart1_init();
+    uart1_puts("\r\n=== OLIMEXINO-32U4 SERVO CALIBRATION ===\r\n");
+    uart1_puts("Keys: [+] / [=] +10us | [-] / [_] -10us | [c] center 1500us | [o] 900us | [l] 2100us\r\n");
+
+    /* 5. Инициализируем I2C и OLED */
     twi_init();
     oled_init();
 }
@@ -184,6 +219,22 @@ static void hw_oled_show_cal(uint16_t pulse_us, int8_t dir, bool moving) {
     oled_draw_char8x16(78, 4, 11); // 's'
 }
 
+static void hw_uart_show_cal(uint16_t pulse_us, int8_t dir, bool moving) {
+    /* \r перезаписывает текущую строку в minicom без засорения экрана */
+    uart1_puts("\rPWM: ");
+    uart1_print_u16(pulse_us);
+    uart1_puts(" us | Dir: ");
+    uart1_putc((dir > 0) ? '+' : '-');
+    uart1_puts(moving ? " [RUN] " : " [IDLE]");
+}
+
+static int16_t hw_uart_read_char(void) {
+    if (UCSR1A & (1 << RXC1)) {
+        return (int16_t)UDR1;
+    }
+    return -1;
+}
+
 static void hw_delay_ms(uint16_t ms) {
     while (ms--) {
         _delay_ms(1);
@@ -195,6 +246,8 @@ static const door_hal_t olimexino_hal = {
     .set_servo_pulse_us = hw_set_servo_pulse_us,
     .read_cal_button    = hw_read_cal_button,
     .oled_show_cal      = hw_oled_show_cal,
+    .uart_show_cal      = hw_uart_show_cal,
+    .uart_read_char     = hw_uart_read_char,
     .delay_ms           = hw_delay_ms
 };
 
