@@ -4,32 +4,37 @@
 #define ABS_MIN_PULSE_US    900
 #define ABS_MAX_PULSE_US    2100
 
-/* Значения по умолчанию (ваш бесшумный диапазон) */
+/* Значения по умолчанию */
 #define DEFAULT_MIN_US      1270
 #define DEFAULT_MAX_US      1790
 #define DEFAULT_DELAY_MS    15
 
-#define STEP_US             5     /* Мелкий шаг 5 мкс для высокой плавности хода */
+#define STEP_US             5
 #define MIN_DELAY_MS        0
 #define MAX_DELAY_MS        50
 #define DELAY_STEP_MS       5
 
 static void print_help(const door_hal_t *hal) {
-    hal->uart_print_msg("\r\n==================================================================\r\n");
-    hal->uart_print_msg("  OLIMEXINO-32U4 SERVO CALIBRATION & SMOOTH CONTROL (EEPROM)\r\n");
+    hal->uart_print_msg("\r\n=======================================================================\r\n");
+    hal->uart_print_msg("  OLIMEXINO-32U4 SERVO & MOD-MAG TEST BENCH\r\n");
     hal->uart_print_msg("  [+] / [-] : Move +5 / -5 us      | [c] : Smooth to CENTER (1500)\r\n");
     hal->uart_print_msg("  [o]       : Smooth to saved MIN  | [l] : Smooth to saved MAX\r\n");
     hal->uart_print_msg("  [m]       : Save current as MIN  | [M] (Shift+m) : Save as MAX\r\n");
-    hal->uart_print_msg("  [[] / []] : Smoothness (delay -5 / +5 ms per 5us step) | [h] Help\r\n");
-    hal->uart_print_msg("==================================================================\r\n");
+    hal->uart_print_msg("  [[] / []] : Smoothness (-5/+5ms) | [r] : Re-scan MOD-MAG | [h] Help\r\n");
+    hal->uart_print_msg("=======================================================================\r\n");
 }
 
 static void update_ui(const door_hal_t *hal, uint16_t cur, int8_t dir, const servo_cal_data_t *cal, bool moving) {
+    mag_data_t mag = {0};
+    bool mag_present = hal->mag_is_present();
+    if (mag_present) {
+        hal->mag_get_data(&mag);
+    }
+
     hal->oled_show_cal(cur, dir, moving);
-    hal->uart_show_status(cur, cal->min_us, cal->max_us, cal->step_delay_ms, moving);
+    hal->uart_show_status(cur, cal->min_us, cal->max_us, cal->step_delay_ms, moving, mag_present, &mag);
 }
 
-/* Плавный переезд в целевую точку с заданной скоростью */
 static void smooth_move_to(const door_hal_t *hal, uint16_t *cur_us, uint16_t target_us, int8_t *dir, const servo_cal_data_t *cal) {
     if (*cur_us == target_us) return;
 
@@ -69,11 +74,19 @@ int main(void) {
         hal->uart_print_msg("\r\n[INFO] Loaded calibration from EEPROM.\r\n");
     }
 
+    /* Однократная проверка наличия MOD-MAG при старте */
+    if (hal->mag_is_present()) {
+        hal->uart_print_msg("[OK]   MOD-MAG (MAG3110, 0x0E) detected and initialized.\r\n");
+    } else {
+        hal->uart_print_msg("[WARN] MOD-MAG (0x0E) not detected. Sensor readout disabled.\r\n");
+    }
+
     print_help(hal);
 
-    uint16_t current_us  = CENTER_PULSE_US;
-    int8_t   direction   = 1;
-    bool     was_pressed = false;
+    uint16_t current_us   = CENTER_PULSE_US;
+    int8_t   direction    = 1;
+    bool     was_pressed  = false;
+    uint16_t idle_poll_ms = 0;
 
     hal->set_servo_pulse_us(current_us);
     update_ui(hal, current_us, direction, &cal, false);
@@ -105,21 +118,18 @@ int main(void) {
                 smooth_move_to(hal, &current_us, cal.max_us, &direction, &cal);
 
             } else if (cmd == '[') {
-                /* Быстрее (меньше задержка) */
                 if (cal.step_delay_ms >= DELAY_STEP_MS) cal.step_delay_ms -= DELAY_STEP_MS;
                 else cal.step_delay_ms = MIN_DELAY_MS;
                 hal->eeprom_save_cal(&cal);
                 update_ui(hal, current_us, direction, &cal, false);
 
             } else if (cmd == ']') {
-                /* Плавнее / медленнее (больше задержка) */
                 if (cal.step_delay_ms + DELAY_STEP_MS <= MAX_DELAY_MS) cal.step_delay_ms += DELAY_STEP_MS;
                 else cal.step_delay_ms = MAX_DELAY_MS;
                 hal->eeprom_save_cal(&cal);
                 update_ui(hal, current_us, direction, &cal, false);
 
             } else if (cmd == 'm') {
-                /* Кнопка записи MIN с проверкой на дурака */
                 if (current_us >= CENTER_PULSE_US || current_us >= cal.max_us) {
                     hal->uart_print_msg("\r\n[ERROR] Cannot save as MIN: current value is >= CENTER (1500) or >= MAX!\r\n");
                     hal->uart_print_msg("        Hint: Press capital [M] (Shift+m) to save as MAX instead.\r\n");
@@ -131,7 +141,6 @@ int main(void) {
                 update_ui(hal, current_us, direction, &cal, false);
 
             } else if (cmd == 'M') {
-                /* Кнопка записи MAX (Shift + M) с проверкой на дурака */
                 if (current_us <= CENTER_PULSE_US || current_us <= cal.min_us) {
                     hal->uart_print_msg("\r\n[ERROR] Cannot save as MAX: current value is <= CENTER (1500) or <= MIN!\r\n");
                     hal->uart_print_msg("        Hint: Press lowercase [m] to save as MIN instead.\r\n");
@@ -139,6 +148,14 @@ int main(void) {
                     cal.max_us = current_us;
                     hal->eeprom_save_cal(&cal);
                     hal->uart_print_msg("\r\n[OK] New MAX position saved to EEPROM!\r\n");
+                }
+                update_ui(hal, current_us, direction, &cal, false);
+
+            } else if (cmd == 'r' || cmd == 'R') {
+                if (hal->mag_reinit()) {
+                    hal->uart_print_msg("\r\n[OK]   MOD-MAG re-initialized successfully.\r\n");
+                } else {
+                    hal->uart_print_msg("\r\n[WARN] MOD-MAG still not responding on 0x0E.\r\n");
                 }
                 update_ui(hal, current_us, direction, &cal, false);
 
@@ -174,6 +191,15 @@ int main(void) {
                 update_ui(hal, current_us, direction, &cal, false);
             }
             hal->delay_ms(10);
+
+            /* Периодический опрос магнитометра в простое (раз в 100 мс) */
+            if (hal->mag_is_present()) {
+                idle_poll_ms += 10;
+                if (idle_poll_ms >= 100) {
+                    idle_poll_ms = 0;
+                    update_ui(hal, current_us, direction, &cal, false);
+                }
+            }
         }
     }
 
