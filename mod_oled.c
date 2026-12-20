@@ -1,19 +1,11 @@
 #include "mod_oled.h"
-#include <avr/io.h>
+#include "i2c_master.h"
 #include <avr/pgmspace.h>
 
 /**
  * Стандартный 7-битный I2C-адрес контроллера SSD1306 на модуле MOD-OLED-128x64.
- * При передаче по шине сдвигается влево на 1 бит: (0x3C << 1) | 0 = 0x78 (режим записи).
  */
 #define SSD1306_ADDR  0x3C
-
-/**
- * Максимальное число итераций ожидания флага TWINT (прерывание TWI).
- * Защищает микроконтроллер от бесконечного зависания в цикле while,
- * если дисплей неисправен или физически отключен от шины I2C.
- */
-#define TWI_TIMEOUT   5000
 
 /**
  * Таблица растровых глифов размером 8x16 пикселей, размещенная во Flash-памяти (PROGMEM)
@@ -52,49 +44,6 @@ static const uint8_t font8x16[][16] PROGMEM = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}  /* ' ' (15) */
 };
 
-/* --- Внутренние низкоуровневые функции I2C (TWI) для дисплея --- */
-
-/**
- * @brief Формирует условие START на шине I2C и отправляет адрес ведомого устройства.
- * @param addr_rw 7-битный адрес, сдвинутый влево на 1, с младшим битом R/W (0 = запись).
- * @return true при успешной отправке, false при таймауте на шине.
- */
-static bool oled_twi_start(uint8_t addr_rw) {
-    TWCR = (1 << TWINT) | (1 << TWSTA) | (1 << TWEN);
-    uint16_t timeout = TWI_TIMEOUT;
-    while (!(TWCR & (1 << TWINT))) {
-        if (--timeout == 0) return false;
-    }
-
-    TWDR = addr_rw;
-    TWCR = (1 << TWINT) | (1 << TWEN);
-    timeout = TWI_TIMEOUT;
-    while (!(TWCR & (1 << TWINT))) {
-        if (--timeout == 0) return false;
-    }
-    return true;
-}
-
-/**
- * @brief Передаёт один байт данных по шине I2C.
- * @param data Байт для отправки в регистр TWDR.
- */
-static void oled_twi_write(uint8_t data) {
-    TWDR = data;
-    TWCR = (1 << TWINT) | (1 << TWEN);
-    uint16_t timeout = TWI_TIMEOUT;
-    while (!(TWCR & (1 << TWINT))) {
-        if (--timeout == 0) break;
-    }
-}
-
-/**
- * @brief Формирует условие STOP и освобождает шину I2C.
- */
-static void oled_twi_stop(void) {
-    TWCR = (1 << TWINT) | (1 << TWSTO) | (1 << TWEN);
-}
-
 /**
  * @brief Отправляет один управляющий байт (команду) контроллеру SSD1306.
  * @param cmd Код команды SSD1306.
@@ -104,10 +53,8 @@ static void oled_twi_stop(void) {
  * - Бит 6 (D/C# = 0): передаваемый байт является командой (Command), а не пикселями (Data).
  */
 static void oled_cmd(uint8_t cmd) {
-    if (!oled_twi_start((SSD1306_ADDR << 1) | 0)) return;
-    oled_twi_write(0x00); /* Control byte: Co = 0, D/C# = 0 (Команда) */
-    oled_twi_write(cmd);
-    oled_twi_stop();
+    /* Control byte 0x00 (Co = 0, D/C# = 0) выступает в роли адреса регистра команды */
+    i2c_write_reg(SSD1306_ADDR, 0x00, cmd);
 }
 
 /**
@@ -129,14 +76,17 @@ static void oled_draw_char8x16(uint8_t x, uint8_t page_top, uint8_t glyph_idx) {
         /* 0x10..0x1F: установка старших 4 бит начального адреса колонки (Higher Column Start Address) */
         oled_cmd(0x10 | ((x >> 4) & 0x0F));
 
-        if (!oled_twi_start((SSD1306_ADDR << 1) | 0)) return;
-        oled_twi_write(0x40); /* Control byte: Co = 0, D/C# = 1 (Запись пикселей в GDDRAM) */
+        if (!i2c_start(SSD1306_ADDR, false)) {
+            i2c_stop();
+            return;
+        }
+        i2c_write(0x40); /* Control byte: Co = 0, D/C# = 1 (Запись пикселей в GDDRAM) */
 
         for (uint8_t col = 0; col < 8; col++) {
             uint8_t byte = pgm_read_byte(&font8x16[glyph_idx][half * 8 + col]);
-            oled_twi_write(byte);
+            i2c_write(byte);
         }
-        oled_twi_stop();
+        i2c_stop();
     }
 }
 
@@ -149,13 +99,16 @@ void oled_clear(void) {
         oled_cmd(0x00);        /* Младший полубайт колонки = 0 */
         oled_cmd(0x10);        /* Старший полубайт колонки = 0 */
 
-        if (!oled_twi_start((SSD1306_ADDR << 1) | 0)) return;
-        oled_twi_write(0x40);  /* Режим записи графических данных (D/C# = 1) */
+        if (!i2c_start(SSD1306_ADDR, false)) {
+            i2c_stop();
+            return;
+        }
+        i2c_write(0x40); /* Режим записи графических данных (D/C# = 1) */
 
         for (uint8_t col = 0; col < 128; col++) {
-            oled_twi_write(0x00); /* Гасим все 8 пикселей в текущей колонке */
+            i2c_write(0x00); /* Гасим все 8 пикселей в текущей колонке */
         }
-        oled_twi_stop();
+        i2c_stop();
     }
 }
 
