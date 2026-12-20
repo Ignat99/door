@@ -28,7 +28,7 @@
 
 1. **Компиляция в `firmware.hex` (Debian / Linux):**
    ```bash
-   avr-gcc -mmcu=atmega32u4 -Os -std=c99 -Wall main.c hal_olimexino.c mod_mag.c mod_oled.c i2c_master.c -o cal.elf && avr-objcopy -O ihex -R .eeprom cal.elf firmware.hex
+   avr-gcc -mmcu=atmega32u4 -Os -std=c99 -Wall main.c hal_olimexino.c mod_mag.c mod_oled.c i2c_master.c mod_mpu6050.c -o cal.elf && avr-objcopy -O ihex -R .eeprom cal.elf firmware.hex
    ```
 
 2. **Порядок подключения (при отключенном питании):**
