@@ -1,8 +1,8 @@
 # Automatic Door Drive Test Bench — EN 16005 & IEC 61508 Control Pipeline
 
-[![Language: C99](https://shields.io)]()
-[![Safety Standard: EN 16005](https://shields.io)]()
-[![Architecture: HAL + FSM](https://shields.io)]()
+[![Language: C99](https://img.shields.io/badge/Sprache-C99%20(Bare--Metal)-blue.svg)]()
+[![Safety Standard: EN 16005](https://img.shields.io/badge/Normen-EN%2016005%20%2F%20IEC%2061508-orange.svg)]()
+[![Architecture: HAL + FSM](https://img.shields.io/badge/Architektur-HAL%20vtable%20%2B%20DRAKON%20FSM-green.svg)]()
 
 A bare-metal C99 embedded prototype and end-to-end engineering pipeline demonstrating **model-based obstacle detection**, **Teach-In friction/backlash calibration**, and **diverse sensor redundancy** for automatic pedestrian door drives compliant with **EN 16005** and **IEC 61508**.
 
