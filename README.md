@@ -114,10 +114,10 @@ To comply with **EN 16005** force-limitation principles (dynamic peak force $\le
 * Soft Pinch / Stall Channel (Cross-Check): Triggers immediate reversal if PWM is actively closing (dPWM/dt > 0), position has not reached MAG_CLOSED, AND both |Gyro_Z_net| < 15 and |d|M|/dt| < 60 (or A0_shunt > 600 mV).
 4. **Safe State (STATE_FAULT):** Halts PWM generation upon I2C bus timeout, sensor freeze, or travel timeout (t > 1.3 × T_TRAVEL_MS).
 
-5. Repository Structure & Build Instructions
+## 5. Repository Structure & Build Instructions
 
 
-Firmware Modules (C99, Zero malloc)
+### Firmware Modules (C99, Zero malloc)
 
 * door_hal.h — Hardware Abstraction Layer interface (door_hal_t vtable).
 * hal_olimexino.c — ATmega32U4 implementation (Timer1 PWM, USART1 115200 8-N-1, ADC7 shunt monitor, EEPROM storage).
@@ -127,7 +127,7 @@ Firmware Modules (C99, Zero malloc)
 * mod_oled.h / mod_oled.c — SSD1306 driver (0x3C) with PROGMEM glyphs (gracefully bypassed if display is absent).
 * main.c — Interactive calibration, EEPROM persistence, and multi-sensor diagnostic loop.
 
-Compilation & Flashing (avr-gcc / avrdude)
+### Compilation & Flashing (avr-gcc / avrdude)
 
 ```bash
 avr-gcc -mmcu=atmega32u4 -Os -std=c99 -Wall 
@@ -137,7 +137,7 @@ avr-objcopy -O ihex -R .eeprom door_bench.elf door_bench.hex
 avrdude -p atmega32u4 -c avr109 -P /dev/ttyACM0 -b 57600 -D -U flash:w:door_bench.hex:i
 ```
 
-Interactive Terminal Control (minicom)
+### Interactive Terminal Control (minicom)
 
 bash minicom -D /dev/ttyUSB0 -b 115200 
 * [+] / [-] — Step PWM pulse by ±5 µs
@@ -147,7 +147,7 @@ bash minicom -D /dev/ttyUSB0 -b 115200
 * [t] — Toggle A0 shunt overcurrent protection (600 mV threshold)
 * [r] — Hot re-scan I2C bus (0x3C, 0x0E, 0x68)
 
-6. Roadmap (Next Iteration)
+## 6. Roadmap (Next Iteration)
 
 * Implement binary/CSV deterministic trace dump mode (STATE_CALIBRATING & STATE_CLOSING).
 * Complete the C++ wxWidgets oscilloscope application on A20-OLinuXino-LIME and replace reference plots with live hardware captures.
