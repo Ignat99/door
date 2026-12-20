@@ -34,6 +34,7 @@ typedef struct {
                                  bool mag_present, const mag_data_t *mag,
                                  bool mpu_present, const mpu6050_data_t *mpu);
     void     (*uart_print_msg)(const char *msg);
+    void     (*uart_print_u32)(uint32_t val);
     int16_t  (*uart_read_char)(void);
 
     bool     (*eeprom_load_cal)(servo_cal_data_t *out_data);
