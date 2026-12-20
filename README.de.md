@@ -111,7 +111,10 @@ Zur Umsetzung der Kraftbegrenzungsprinzipien nach **EN 16005** (dynamische Spitz
 ## 5. Kompilierung & Inbetriebnahme
 
 ```bash
-bash avr-gcc -mmcu=atmega32u4 -Os -std=c99 -Wall \ main.c hal_olimexino.c i2c_master.c mod_mag.c mod_mpu6050.c mod_oled.c \ -o door_bench.elf avr-objcopy -O ihex -R .eeprom door_bench.elf door_bench.hex avrdude -p atmega32u4 -c avr109 -P /dev/ttyACM0 -b 57600 -D -U flash:w:door_bench.hex:i 
+bash avr-gcc -mmcu=atmega32u4 -Os -std=c99 -Wall \ main.c hal_olimexino.c i2c_master.c mod_mag.c mod_mpu6050.c mod_oled.c \
+         -o door_bench.elf avr-objcopy -O ihex -R .eeprom door_bench.elf door_bench.hex 
+
+avrdude -p atmega32u4 -c avr109 -P /dev/ttyACM0 -b 57600 -D -U flash:w:door_bench.hex:i 
 ```
 
 ### Interaktive Terminalsteuerung (minicom)
