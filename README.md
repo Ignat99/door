@@ -108,3 +108,47 @@ To comply with **EN 16005** force-limitation principles (dynamic peak force $\le
 1. **Teach-In Calibration (`STATE_CALIBRATING`):** Measures static `Gyro_Z` zero-offset bias (`~ -25 LSB`), records unencumbered `MAG_OPEN` (`~24,600`) and `MAG_CLOSED` (`~7,500`) boundaries, and masks the known 0.5 mm mechanical gear drag in the final 3% of travel.
 2. **Startup Backlash Masking (`0..150 ms`):** Ignores zero angular velocity during initial gear-tooth engagement while keeping the high-threshold impact detector active.
 3. **Dual-Channel Obstacle Detection (`STATE_CLOSING` → `STATE_OBSTACLE_REVERSE`):**
+
+
+* **Hard Impact Channel:** Triggers immediate reversal if Accel_Jerk > 1800 or Gyro_Z_net < -50 outside the end-stop zone.
+* Soft Pinch / Stall Channel (Cross-Check): Triggers immediate reversal if PWM is actively closing (dPWM/dt > 0), position has not reached MAG_CLOSED, AND both |Gyro_Z_net| < 15 and |d|M|/dt| < 60 (or A0_shunt > 600 mV).
+4. **Safe State (STATE_FAULT):** Halts PWM generation upon I2C bus timeout, sensor freeze, or travel timeout (t > 1.3 × T_TRAVEL_MS).
+
+5. Repository Structure & Build Instructions
+
+
+Firmware Modules (C99, Zero malloc)
+
+* door_hal.h — Hardware Abstraction Layer interface (door_hal_t vtable).
+* hal_olimexino.c — ATmega32U4 implementation (Timer1 PWM, USART1 115200 8-N-1, ADC7 shunt monitor, EEPROM storage).
+* i2c_master.h / i2c_master.c — Shared 100 kHz TWI driver with hardware timeout protection.
+* mod_mag.h / mod_mag.c — MAG3110 3-axis magnetometer driver (0x0E).
+* mod_mpu6050.h / mod_mpu6050.c — MPU6050 6-axis IMU driver (0x68, 42 Hz DLPF, Jerk calculator).
+* mod_oled.h / mod_oled.c — SSD1306 driver (0x3C) with PROGMEM glyphs (gracefully bypassed if display is absent).
+* main.c — Interactive calibration, EEPROM persistence, and multi-sensor diagnostic loop.
+
+Compilation & Flashing (avr-gcc / avrdude)
+
+```bash
+avr-gcc -mmcu=atmega32u4 -Os -std=c99 -Wall 
+main.c hal_olimexino.c i2c_master.c mod_mag.c mod_mpu6050.c mod_oled.c 
+-o door_bench.elf
+avr-objcopy -O ihex -R .eeprom door_bench.elf door_bench.hex
+avrdude -p atmega32u4 -c avr109 -P /dev/ttyACM0 -b 57600 -D -U flash:w:door_bench.hex:i
+```
+
+Interactive Terminal Control (minicom)
+
+bash minicom -D /dev/ttyUSB0 -b 115200 
+* [+] / [-] — Step PWM pulse by ±5 µs
+* [o] / [l] / [c] — Smoothly traverse to saved MIN, saved MAX, or CENTER (1500 µs)
+* [m] / [M] — Save current position as MIN or MAX in EEPROM (with range-interlock validation)
+* [[] / []] — Adjust motion smoothness (0..50 ms/step)
+* [t] — Toggle A0 shunt overcurrent protection (600 mV threshold)
+* [r] — Hot re-scan I2C bus (0x3C, 0x0E, 0x68)
+
+6. Roadmap (Next Iteration)
+
+* Implement binary/CSV deterministic trace dump mode (STATE_CALIBRATING & STATE_CLOSING).
+* Complete the C++ wxWidgets oscilloscope application on A20-OLinuXino-LIME and replace reference plots with live hardware captures.
+* Attach DRAKON visual state-machine diagrams alongside generated C99 transition tables.
