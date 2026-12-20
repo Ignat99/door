@@ -6,9 +6,10 @@
 #include <util/delay.h>
 #include <avr/eeprom.h>
 
-#define MIN_US       900
-#define MAX_US       2100
-#define EEPROM_MAGIC 0xA55A
+#define MIN_US          900
+#define MAX_US          2100
+#define INIT_CENTER_US  1400
+#define EEPROM_MAGIC    0xA55A
 
 typedef struct {
     uint16_t magic;
@@ -45,11 +46,6 @@ static void uart1_print_u16_4d(uint16_t val) {
     uart1_putc((char)('0' + (val / 1000) % 10));
     uart1_putc((char)('0' + (val / 100)  % 10));
     uart1_putc((char)('0' + (val / 10)   % 10));
-    uart1_putc((char)('0' + (val % 10)));
-}
-
-static void uart1_print_u16_2d(uint16_t val) {
-    uart1_putc((char)('0' + (val / 10) % 10));
     uart1_putc((char)('0' + (val % 10)));
 }
 
@@ -95,18 +91,15 @@ static void uart1_print_u32(uint32_t val) {
 
 /* --- АЦП для контроля тока по шунту на пине A0 (PF7 / ADC7) --- */
 static void adc_init(void) {
-    /* Отключаем цифровой буфер на PF7 (ADC7 = пин A0 на Arduino Leonardo / OLIMEXINO-32U4) */
     DIDR0 |= (1 << ADC7D);
-    /* Опорное напряжение: внутреннее 2.56 В (REFS1=1, REFS0=1), канал ADC7 (MUX2..0 = 0b111) */
     ADMUX  = (1 << REFS1) | (1 << REFS0) | (1 << MUX2) | (1 << MUX1) | (1 << MUX0);
-    /* Предделитель 128 (16 МГц / 128 = 125 кГц) */
     ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0);
 }
 
 static uint16_t hw_read_servo_shunt_mv(void) {
     ADCSRA |= (1 << ADSC);
     while (ADCSRA & (1 << ADSC)) {}
-    uint16_t raw = ADC; /* 0..1023 при 2560 мВ -> 1 LSB = 2.5 мВ */
+    uint16_t raw = ADC;
     return (uint16_t)(((uint32_t)raw * 2560UL) / 1024UL);
 }
 
@@ -125,14 +118,13 @@ static void hw_init(void) {
     TCCR1A = (1 << COM1A1) | (1 << WGM11);
     TCCR1B = (1 << WGM13) | (1 << WGM12) | (1 << CS11);
     ICR1   = 39999;
-    OCR1A  = 1500 * 2;
+    OCR1A  = INIT_CENTER_US * 2;
 
     /* 4. UART1, АЦП (A0) и шина I2C */
     uart1_init();
     adc_init();
     i2c_init();
 
-    /* Ждем стабилизации питания 3.3V на UEXT */
     _delay_ms(60);
 
     /* 5. Периферия на шине I2C */
@@ -192,6 +184,7 @@ static void hw_uart_show_status(uint16_t pulse_us, uint16_t min_us, uint16_t max
                                 uint16_t delay_ms, bool moving, uint16_t shunt_mv,
                                 bool mag_present, const mag_data_t *mag,
                                 bool mpu_present, const mpu6050_data_t *mpu) {
+    (void)delay_ms;
     uart1_puts("\rPWM:");
     uart1_print_u16_4d(pulse_us);
     uart1_puts(" [");
@@ -201,12 +194,10 @@ static void hw_uart_show_status(uint16_t pulse_us, uint16_t min_us, uint16_t max
     uart1_puts("] ");
     uart1_puts(moving ? "[MOV]" : "[IDL]");
 
-    /* Токовый шунт A0 (мВ) */
     uart1_puts(" A0:");
     uart1_print_u16_4d(shunt_mv);
     uart1_puts("mV");
 
-    /* Блок MAG3110 */
     if (mag_present) {
         if (mag != 0 && mag->valid) {
             uart1_puts(" | MAG |M|:");
@@ -218,7 +209,6 @@ static void hw_uart_show_status(uint16_t pulse_us, uint16_t min_us, uint16_t max
         uart1_puts(" | MAG:N/A");
     }
 
-    /* Блок MPU6050 */
     if (mpu_present) {
         if (mpu != 0 && mpu->valid) {
             uart1_puts(" | MPU GZ:");
@@ -288,6 +278,7 @@ static const door_hal_t olimexino_hal = {
     .mpu_get_data        = hw_mpu_get_data,
     .uart_show_status    = hw_uart_show_status,
     .uart_print_msg      = hw_uart_print_msg,
+    .uart_print_u32      = uart1_print_u32,
     .uart_read_char      = hw_uart_read_char,
     .eeprom_load_cal     = hw_eeprom_load_cal,
     .eeprom_save_cal     = hw_eeprom_save_cal,
