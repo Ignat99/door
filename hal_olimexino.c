@@ -16,7 +16,10 @@ typedef struct {
 } eeprom_storage_t;
 
 static eeprom_storage_t EEMEM ee_cal_storage;
-static bool g_mag_present = false;
+
+static bool g_oled_present = false;
+static bool g_mag_present  = false;
+static bool g_mpu_present  = false;
 
 /* --- Аппаратный UART1 (115200 8-N-1) --- */
 static void uart1_init(void) {
@@ -90,6 +93,23 @@ static void uart1_print_u32(uint32_t val) {
     }
 }
 
+/* --- АЦП для контроля тока по шунту на пине A0 (PF7 / ADC7) --- */
+static void adc_init(void) {
+    /* Отключаем цифровой буфер на PF7 (ADC7 = пин A0 на Arduino Leonardo / OLIMEXINO-32U4) */
+    DIDR0 |= (1 << ADC7D);
+    /* Опорное напряжение: внутреннее 2.56 В (REFS1=1, REFS0=1), канал ADC7 (MUX2..0 = 0b111) */
+    ADMUX  = (1 << REFS1) | (1 << REFS0) | (1 << MUX2) | (1 << MUX1) | (1 << MUX0);
+    /* Предделитель 128 (16 МГц / 128 = 125 кГц) */
+    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0);
+}
+
+static uint16_t hw_read_servo_shunt_mv(void) {
+    ADCSRA |= (1 << ADSC);
+    while (ADCSRA & (1 << ADSC)) {}
+    uint16_t raw = ADC; /* 0..1023 при 2560 мВ -> 1 LSB = 2.5 мВ */
+    return (uint16_t)(((uint32_t)raw * 2560UL) / 1024UL);
+}
+
 /* --- Реализация методов HAL --- */
 static void hw_init(void) {
     /* 1. Включаем питание 3.3V на шине UEXT: пин D8 (PB4) = OUTPUT, LOW */
@@ -107,16 +127,18 @@ static void hw_init(void) {
     ICR1   = 39999;
     OCR1A  = 1500 * 2;
 
-    /* 4. UART1 и общая шина I2C */
+    /* 4. UART1, АЦП (A0) и шина I2C */
     uart1_init();
+    adc_init();
     i2c_init();
 
     /* Ждем стабилизации питания 3.3V на UEXT */
     _delay_ms(60);
 
     /* 5. Периферия на шине I2C */
-    oled_init();
-    g_mag_present = mag_init();
+    g_oled_present = oled_init();
+    g_mag_present  = mag_init();
+    g_mpu_present  = mpu6050_init();
 }
 
 static void hw_set_servo_pulse_us(uint16_t pulse_us) {
@@ -129,48 +151,13 @@ static bool hw_read_cal_button(void) {
     return !(PINE & (1 << PE2));
 }
 
-static void hw_uart_show_status(uint16_t pulse_us, uint16_t min_us, uint16_t max_us,
-                                uint16_t delay_ms, bool moving,
-                                bool mag_present, const mag_data_t *mag) {
-    uart1_puts("\rPWM:");
-    uart1_print_u16_4d(pulse_us);
-    uart1_puts(" [");
-    uart1_print_u16_4d(min_us);
-    uart1_puts("..");
-    uart1_print_u16_4d(max_us);
-    uart1_puts("] Sm:");
-    uart1_print_u16_2d(delay_ms);
-    uart1_puts("ms ");
-    uart1_puts(moving ? "[MOV] " : "[IDL] ");
-
-    if (mag_present) {
-        if (mag != 0 && mag->valid) {
-            uart1_puts("| MAG X:");
-            uart1_print_i16(mag->x);
-            uart1_puts(" Y:");
-            uart1_print_i16(mag->y);
-            uart1_puts(" Z:");
-            uart1_print_i16(mag->z);
-            uart1_puts(" |M|:");
-            uart1_print_u32(mag->mag_sum);
-            uart1_puts("    ");
-        } else {
-            uart1_puts("| MAG: [I2C READ ERROR]          ");
-        }
-    } else {
-        uart1_puts("| MAG: N/A                       ");
-    }
+static bool hw_oled_is_present(void) {
+    return g_oled_present;
 }
 
-static void hw_uart_print_msg(const char *msg) {
-    uart1_puts(msg);
-}
-
-static int16_t hw_uart_read_char(void) {
-    if (UCSR1A & (1 << RXC1)) {
-        return (int16_t)UDR1;
-    }
-    return -1;
+static void hw_oled_show_cal(uint16_t pulse_us, int8_t dir, bool moving) {
+    if (!g_oled_present) return;
+    oled_show_cal(pulse_us, dir, moving);
 }
 
 static bool hw_mag_is_present(void) {
@@ -185,6 +172,82 @@ static bool hw_mag_reinit(void) {
 static bool hw_mag_get_data(mag_data_t *out_data) {
     if (!g_mag_present) return false;
     return mag_read(out_data);
+}
+
+static bool hw_mpu_is_present(void) {
+    return g_mpu_present;
+}
+
+static bool hw_mpu_reinit(void) {
+    g_mpu_present = mpu6050_init();
+    return g_mpu_present;
+}
+
+static bool hw_mpu_get_data(mpu6050_data_t *out_data) {
+    if (!g_mpu_present) return false;
+    return mpu6050_read(out_data);
+}
+
+static void hw_uart_show_status(uint16_t pulse_us, uint16_t min_us, uint16_t max_us,
+                                uint16_t delay_ms, bool moving, uint16_t shunt_mv,
+                                bool mag_present, const mag_data_t *mag,
+                                bool mpu_present, const mpu6050_data_t *mpu) {
+    uart1_puts("\rPWM:");
+    uart1_print_u16_4d(pulse_us);
+    uart1_puts(" [");
+    uart1_print_u16_4d(min_us);
+    uart1_puts("..");
+    uart1_print_u16_4d(max_us);
+    uart1_puts("] ");
+    uart1_puts(moving ? "[MOV]" : "[IDL]");
+
+    /* Токовый шунт A0 (мВ) */
+    uart1_puts(" A0:");
+    uart1_print_u16_4d(shunt_mv);
+    uart1_puts("mV");
+
+    /* Блок MAG3110 */
+    if (mag_present) {
+        if (mag != 0 && mag->valid) {
+            uart1_puts(" | MAG |M|:");
+            uart1_print_u32(mag->mag_sum);
+        } else {
+            uart1_puts(" | MAG:[ERR]");
+        }
+    } else {
+        uart1_puts(" | MAG:N/A");
+    }
+
+    /* Блок MPU6050 */
+    if (mpu_present) {
+        if (mpu != 0 && mpu->valid) {
+            uart1_puts(" | MPU GZ:");
+            uart1_print_i16(mpu->gz);
+            uart1_puts(" Jerk:");
+            uart1_print_u32(mpu->jerk_sum);
+            uart1_puts(" AX:");
+            uart1_print_i16(mpu->ax);
+            uart1_puts(" AY:");
+            uart1_print_i16(mpu->ay);
+        } else {
+            uart1_puts(" | MPU:[ERR]");
+        }
+    } else {
+        uart1_puts(" | MPU:N/A");
+    }
+
+    uart1_puts("    ");
+}
+
+static void hw_uart_print_msg(const char *msg) {
+    uart1_puts(msg);
+}
+
+static int16_t hw_uart_read_char(void) {
+    if (UCSR1A & (1 << RXC1)) {
+        return (int16_t)UDR1;
+    }
+    return -1;
 }
 
 static bool hw_eeprom_load_cal(servo_cal_data_t *out_data) {
@@ -211,19 +274,24 @@ static void hw_delay_ms(uint16_t ms) {
 }
 
 static const door_hal_t olimexino_hal = {
-    .init               = hw_init,
-    .set_servo_pulse_us = hw_set_servo_pulse_us,
-    .read_cal_button    = hw_read_cal_button,
-    .oled_show_cal      = oled_show_cal,
-    .uart_show_status   = hw_uart_show_status,
-    .uart_print_msg     = hw_uart_print_msg,
-    .uart_read_char     = hw_uart_read_char,
-    .mag_is_present     = hw_mag_is_present,
-    .mag_reinit         = hw_mag_reinit,
-    .mag_get_data       = hw_mag_get_data,
-    .eeprom_load_cal    = hw_eeprom_load_cal,
-    .eeprom_save_cal    = hw_eeprom_save_cal,
-    .delay_ms           = hw_delay_ms
+    .init                = hw_init,
+    .set_servo_pulse_us  = hw_set_servo_pulse_us,
+    .read_cal_button     = hw_read_cal_button,
+    .read_servo_shunt_mv = hw_read_servo_shunt_mv,
+    .oled_is_present     = hw_oled_is_present,
+    .oled_show_cal       = hw_oled_show_cal,
+    .mag_is_present      = hw_mag_is_present,
+    .mag_reinit          = hw_mag_reinit,
+    .mag_get_data        = hw_mag_get_data,
+    .mpu_is_present      = hw_mpu_is_present,
+    .mpu_reinit          = hw_mpu_reinit,
+    .mpu_get_data        = hw_mpu_get_data,
+    .uart_show_status    = hw_uart_show_status,
+    .uart_print_msg      = hw_uart_print_msg,
+    .uart_read_char      = hw_uart_read_char,
+    .eeprom_load_cal     = hw_eeprom_load_cal,
+    .eeprom_save_cal     = hw_eeprom_save_cal,
+    .delay_ms            = hw_delay_ms
 };
 
 const door_hal_t* hal_olimexino_get(void) {
