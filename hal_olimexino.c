@@ -1,5 +1,6 @@
 #define F_CPU 16000000UL
 #include "door_hal.h"
+#include "i2c_master.h"
 #include "mod_oled.h"
 #include <avr/io.h>
 #include <util/delay.h>
@@ -89,18 +90,6 @@ static void uart1_print_u32(uint32_t val) {
     }
 }
 
-/* --- Аппаратный I2C (TWI) 100 кГц --- */
-static void twi_init(void) {
-    /* Отключаем внутреннюю подтяжку к 5V на PD0 (SCL) и PD1 (SDA) */
-    DDRD  &= ~((1 << PD0) | (1 << PD1));
-    PORTD &= ~((1 << PD0) | (1 << PD1));
-
-    /* 100 кГц при F_CPU = 16 МГц */
-    TWSR = 0x00;
-    TWBR = 72;
-    TWCR = (1 << TWEN);
-}
-
 /* --- Реализация методов HAL --- */
 static void hw_init(void) {
     /* 1. Включаем питание 3.3V на шине UEXT: пин D8 (PB4) = OUTPUT, LOW */
@@ -118,9 +107,9 @@ static void hw_init(void) {
     ICR1   = 39999;
     OCR1A  = 1500 * 2;
 
-    /* 4. UART1 и I2C */
+    /* 4. UART1 и общая шина I2C */
     uart1_init();
-    twi_init();
+    i2c_init();
 
     /* Ждем стабилизации питания 3.3V на UEXT */
     _delay_ms(60);
