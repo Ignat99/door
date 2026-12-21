@@ -1,3 +1,4 @@
+
 #include <wx/wx.h>
 #include <wx/dcbuffer.h>
 #include <wx/filedlg.h>
@@ -61,7 +62,6 @@ private:
     void DrawChannel(wxDC& dc, const wxRect& box, const wxString& title, const wxString& unit,
                      const wxColour& lineCol, const std::vector<T>& values,
                      bool zeroLine = false) {
-        // Фон канала и рамка
         dc.SetPen(wxPen(wxColour(65, 72, 82), 1));
         dc.SetBrush(wxBrush(wxColour(24, 27, 32)));
         dc.DrawRectangle(box);
@@ -72,7 +72,6 @@ private:
             return;
         }
 
-        // Подсветка фазы CLOSING (state == 2) и ABORTED (state == 4)
         uint32_t tMin = m_samples.front().t_ms;
         uint32_t tMax = m_samples.back().t_ms;
         if (tMax <= tMin) tMax = tMin + 1;
@@ -88,7 +87,6 @@ private:
             }
         }
 
-        // Минимум и максимум с запасом 10%
         double vMin = (double)*std::min_element(values.begin(), values.end());
         double vMax = (double)*std::max_element(values.begin(), values.end());
         if (zeroLine) {
@@ -100,21 +98,18 @@ private:
         vMin -= span * 0.10;
         vMax += span * 0.10;
 
-        // Горизонтальная сетка
         dc.SetPen(wxPen(wxColour(45, 50, 58), 1, wxPENSTYLE_DOT));
         for (int g = 1; g <= 3; ++g) {
             int gy = box.GetTop() + (box.GetHeight() * g) / 4;
             dc.DrawLine(box.GetLeft() + 1, gy, box.GetRight() - 1, gy);
         }
 
-        // Нулевая линия для биполярного сигнала (Gyro Z)
         if (zeroLine && vMin < 0.0 && vMax > 0.0) {
             int zy = box.GetBottom() - (int)((0.0 - vMin) / (vMax - vMin) * box.GetHeight());
             dc.SetPen(wxPen(wxColour(95, 105, 120), 1, wxPENSTYLE_SHORT_DASH));
             dc.DrawLine(box.GetLeft() + 1, zy, box.GetRight() - 1, zy);
         }
 
-        // Кривая сигнала
         dc.SetPen(wxPen(lineCol, 2));
         int prevX = 0, prevY = 0;
         for (size_t i = 0; i < m_samples.size(); ++i) {
@@ -129,7 +124,6 @@ private:
             prevY = py;
         }
 
-        // Заголовок канала и крайние значения
         wxFont fTitle(9, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD);
         dc.SetFont(fTitle);
         dc.SetTextForeground(lineCol);
@@ -150,11 +144,10 @@ private:
 
         if (w < 300 || h < 250) return;
 
-        // Шапка отчёта
         wxFont fHeader(11, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD);
         dc.SetFont(fHeader);
         dc.SetTextForeground(wxColour(235, 240, 245));
-        dc.DrawText("Olimex Door Drive Test Bench — Model-Based Telemetry (EN 16005 / IEC 61508)", 16, 10);
+        dc.DrawText("Olimex Door Drive Test Bench - Model-Based Telemetry (EN 16005 / IEC 61508)", 16, 10);
 
         wxFont fSub(9, wxFONTFAMILY_SWISS, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL);
         dc.SetFont(fSub);
@@ -178,11 +171,11 @@ private:
         vGyro.reserve(m_samples.size());
         vJerk.reserve(m_samples.size());
 
-        for (const auto& s : m_samples) {
-            vPwm.push_back(s.pwm_us);
-            vMag.push_back(s.mag_sum);
-            vGyro.push_back(s.gyro_z);
-            vJerk.push_back(s.jerk_sum);
+        for (size_t i = 0; i < m_samples.size(); ++i) {
+            vPwm.push_back(m_samples[i].pwm_us);
+            vMag.push_back(m_samples[i].mag_sum);
+            vGyro.push_back(m_samples[i].gyro_z);
+            vJerk.push_back(m_samples[i].jerk_sum);
         }
 
         DrawChannel(dc, wxRect(sideMargin, topMargin + (chH + gap) * 0, chW, chH),
@@ -197,13 +190,12 @@ private:
         DrawChannel(dc, wxRect(sideMargin, topMargin + (chH + gap) * 3, chW, chH),
                     "CH4: Impact / Jerk Derivative (MPU6050 |dA|)", "LSB", wxColour(245, 95, 110), vJerk, false);
 
-        // Ось времени внизу
         dc.SetFont(fSub);
         dc.SetTextForeground(wxColour(150, 160, 175));
         if (m_samples.size() >= 2) {
             uint32_t dur = m_samples.back().t_ms - m_samples.front().t_ms;
-            dc.DrawText(wxString::Format("Time: 0 ms  --->  %u ms   |   Samples: %zu   |   Blue zone = CLOSING, Red zone = ABORTED",
-                        dur, m_samples.size()), sideMargin, h - 20);
+            dc.DrawText(wxString::Format("Time: 0 ms  --->  %u ms   |   Samples: %u   |   Blue zone = CLOSING, Red zone = ABORTED",
+                        dur, (unsigned)m_samples.size()), sideMargin, h - 20);
         }
     }
 };
@@ -211,12 +203,11 @@ private:
 class MainFrame : public wxFrame {
 public:
     MainFrame()
-        : wxFrame(nullptr, wxID_ANY, "Olimex Door Scope (A20-OLinuXino-LIME)",
+        : wxFrame(NULL, wxID_ANY, "Olimex Door Scope (A20-OLinuXino-LIME)",
                   wxDefaultPosition, wxSize(1024, 720)) {
         wxPanel* topPanel = new wxPanel(this);
         wxBoxSizer* mainSizer = new wxBoxSizer(wxVERTICAL);
 
-        // Панель управления
         wxBoxSizer* barSizer = new wxBoxSizer(wxHORIZONTAL);
         barSizer->Add(new wxStaticText(topPanel, wxID_ANY, "Port:"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
 
@@ -243,200 +234,227 @@ public:
         m_canvas = new ScopeCanvas(topPanel);
         mainSizer->Add(m_canvas, 1, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, 8);
 
+        topPanel->SetSizer(mainSizer);
+        CreateStatusBar();
+        SetStatusText("Disconnected.");
 
+        m_btnConnect->Bind(wxEVT_BUTTON, &MainFrame::OnConnect, this);
+        m_btnRunFull->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { StartCapture('g'); });
+        m_btnRunCur->Bind(wxEVT_BUTTON,  [this](wxCommandEvent&) { StartCapture('G'); });
+        m_btnOpen->Bind(wxEVT_BUTTON,    [this](wxCommandEvent&) { SendCmd('o'); });
+        m_btnClose->Bind(wxEVT_BUTTON,   [this](wxCommandEvent&) { SendCmd('l'); });
+        m_btnSave->Bind(wxEVT_BUTTON,    &MainFrame::OnSave, this);
 
-topPanel->SetSizer(mainSizer);
-CreateStatusBar();
-SetStatusText("Disconnected.");
-m_btnConnect->Bind(wxEVT_BUTTON, &MainFrame::OnConnect, this);
-m_btnRunFull->Bind(wxEVT_BUTTON, this { StartCapture('g'); });
-m_btnRunCur->Bind(wxEVT_BUTTON,  this { StartCapture('G'); });
-m_btnOpen->Bind(wxEVT_BUTTON,    this { SendCmd('o'); });
-m_btnClose->Bind(wxEVT_BUTTON,   this { SendCmd('l'); });
-m_btnSave->Bind(wxEVT_BUTTON,    &MainFrame::OnSave, this);
-m_pollTimer.SetOwner(this);
-Bind(wxEVT_TIMER, &MainFrame::OnPollSerial, this);
-Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& e) {
-ClosePort();
-e.Skip();
-});
-}
+        m_pollTimer.SetOwner(this);
+        Bind(wxEVT_TIMER, &MainFrame::OnPollSerial, this);
+        Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& e) {
+            ClosePort();
+            e.Skip();
+        });
+    }
+
 private:
-int m_fd = -1;
-bool m_capturing = false;
-bool m_inCsvBlock = false;
-std::string m_rxBuffer;
-std::vector m_samples;
-wxTextCtrl* m_portCtrl = nullptr;
-wxButton*   m_btnConnect = nullptr;
-wxButton*   m_btnRunFull = nullptr;
-wxButton*   m_btnRunCur  = nullptr;
-wxButton*   m_btnOpen    = nullptr;
-wxButton*   m_btnClose   = nullptr;
-wxButton*   m_btnSave    = nullptr;
-ScopeCanvas* m_canvas    = nullptr;
-wxTimer     m_pollTimer;
-bool OpenPort(const std::string& dev) {
-ClosePort();
-m_fd = open(dev.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
-if (m_fd < 0) return false;
-struct termios tty {};
-if (tcgetattr(m_fd, &tty) != 0) {
-ClosePort();
-return false;
-}
-cfsetospeed(&tty, B115200);
-cfsetispeed(&tty, B115200);
-tty.c_cflag = (tty.c_cflag & ~CSIZE) | CS8;
-tty.c_cflag &= ~(PARENB | PARODD | CSTOPB | CRTSCTS);
-tty.c_cflag |= (CLOCAL | CREAD);
-tty.c_iflag &= ~(IXON | IXOFF | IXANY | IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL);
-tty.c_lflag &= ~(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
-tty.c_oflag &= ~OPOST;
-tty.c_cc[VMIN]  = 0;
-tty.c_cc[VTIME] = 0;
-if (tcsetattr(m_fd, TCSANOW, &tty) != 0) {
-ClosePort();
-return false;
-}
-tcflush(m_fd, TCIOFLUSH);
-return true;
-}
-void ClosePort() {
-m_pollTimer.Stop();
-if (m_fd >= 0) {
-close(m_fd);
-m_fd = -1;
-}
-}
-void OnConnect(wxCommandEvent&) {
-if (m_fd >= 0) {
-ClosePort();
-m_btnConnect->SetLabel("Connect");
-SetStatusText("Disconnected.");
-return;
-}
-std::string dev = m_portCtrl->GetValue().ToStdString();
-if (OpenPort(dev)) {
-m_btnConnect->SetLabel("Disconnect");
-SetStatusText("Connected to " + dev + " @ 115200 8N1");
-m_pollTimer.Start(15);
-} else {
-wxMessageBox("Failed to open " + dev + "\nCheck permissions (dialout group) or USB cable.",
-"Serial Error", wxOK | wxICON_ERROR);
-}
-}
-void SendCmd(char c) {
-if (m_fd < 0) {
-SetStatusText("Not connected! Click [Connect] first.");
-return;
-}
-ssize_t n = write(m_fd, &c, 1);
-(void)n;
-}
-void StartCapture(char cmd) {
-if (m_fd < 0) {
-SetStatusText("Not connected! Click [Connect] first.");
-return;
-}
-m_samples.clear();
-m_rxBuffer.clear();
-m_capturing = true;
-m_inCsvBlock = false;
-SendCmd(cmd);
-SetStatusText(wxString::Format("Capturing trace (%c)...", cmd));
-}
-void ParseCsvLine(const std::string& line) {
-if (line.find("===CSV_START===") != std::string::npos) {
-m_inCsvBlock = true;
-m_samples.clear();
-return;
-}
-if (line.find("===CSV_END===") != std::string::npos) {
-m_inCsvBlock = false;
-m_capturing = false;
-wxString info = wxString::Format("Captured %zu samples (%u ms) | Timestamp: %s",
-m_samples.size(),
-m_samples.empty() ? 0 : m_samples.back().t_ms,
-wxDateTime::Now().Format("%Y-%m-%d %H:%M:%S"));
-m_canvas->SetData(m_samples, info);
-SetStatusText("Trace complete: " + info);
-return;
-}
-if (!m_inCsvBlock || line.empty() || line[0] == 't') return;
-std::stringstream ss(line);
-std::string item;
-std::vector cols;
-while (std::getline(ss, item, ',')) {
-try {
-cols.push_back(std::stol(item));
-} catch (...) {
-return;
-}
-}
-if (cols.size() >= 7) {
-TelemetrySample s;
-s.t_ms     = (uint32_t)cols[0];
-s.pwm_us   = (uint16_t)cols[1];
-s.mag_sum  = (uint32_t)cols[2];
-s.gyro_z   = (int16_t)cols[3];
-s.jerk_sum = (uint32_t)cols[4];
-s.shunt_mv = (uint16_t)cols[5];
-s.state    = (uint8_t)cols[6];
-m_samples.push_back(s);
-}
-}
-void OnPollSerial(wxTimerEvent&) {
-if (m_fd < 0) return;
-char buf[512];
-while (true) {
-ssize_t n = read(m_fd, buf, sizeof(buf));
-if (n > 0) {
-m_rxBuffer.append(buf, (size_t)n);
-size_t pos;
-while ((pos = m_rxBuffer.find('\n')) != std::string::npos) {
-std::string line = m_rxBuffer.substr(0, pos);
-if (!line.empty() && line.back() == '\r') line.pop_back();
-m_rxBuffer.erase(0, pos + 1);
-ParseCsvLine(line);
-}
-} else {
-break;
-}
-}
-}
-void OnSave(wxCommandEvent&) {
-if (m_samples.empty()) {
-wxMessageBox("No trace captured yet. Run a capture first!", "Empty Trace", wxOK | wxICON_INFORMATION);
-return;
-}
-wxFileDialog dlg(this, "Save Oscillogram PNG (CSV saved alongside)", "", "door_trace_nominal.png",
-"PNG files (.png)|.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-if (dlg.ShowModal() != wxID_OK) return;
-wxString pngPath = dlg.GetPath();
-wxFileName fn(pngPath);
-fn.SetExt("csv");
-wxString csvPath = fn.GetFullPath();
-bool pngOk = m_canvas->SavePng(pngPath, 1200, 800);
-std::ofstream ofs(csvPath.ToStdString());
-ofs << "t_ms,pwm_us,mag_sum,gyro_z,jerk_sum,shunt_mv,state\n";
-for (const auto& s : m_samples) {
-ofs << s.t_ms << "," << s.pwm_us << "," << s.mag_sum << ","
-<< s.gyro_z << "," << s.jerk_sum << "," << s.shunt_mv << "," << (int)s.state << "\n";
-}
-ofs.close();
-if (pngOk) {
-SetStatusText("Saved: " + pngPath + " and " + csvPath);
-}
-}
+    int m_fd = -1;
+    bool m_capturing = false;
+    bool m_inCsvBlock = false;
+    std::string m_rxBuffer;
+    std::vector<TelemetrySample> m_samples;
+
+    wxTextCtrl*  m_portCtrl = NULL;
+    wxButton*    m_btnConnect = NULL;
+    wxButton*    m_btnRunFull = NULL;
+    wxButton*    m_btnRunCur  = NULL;
+    wxButton*    m_btnOpen    = NULL;
+    wxButton*    m_btnClose   = NULL;
+    wxButton*    m_btnSave    = NULL;
+    ScopeCanvas* m_canvas     = NULL;
+    wxTimer      m_pollTimer;
+
+    bool OpenPort(const std::string& dev) {
+        ClosePort();
+        m_fd = open(dev.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
+        if (m_fd < 0) return false;
+
+        struct termios tty;
+        memset(&tty, 0, sizeof(tty));
+        if (tcgetattr(m_fd, &tty) != 0) {
+            ClosePort();
+            return false;
+        }
+
+        cfsetospeed(&tty, B115200);
+        cfsetispeed(&tty, B115200);
+
+        tty.c_cflag = (tty.c_cflag & ~CSIZE) | CS8;
+        tty.c_cflag &= ~(PARENB | PARODD | CSTOPB | CRTSCTS);
+        tty.c_cflag |= (CLOCAL | CREAD);
+
+        tty.c_iflag &= ~(IXON | IXOFF | IXANY | IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL);
+        tty.c_lflag &= ~(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
+        tty.c_oflag &= ~OPOST;
+
+        tty.c_cc[VMIN]  = 0;
+        tty.c_cc[VTIME] = 0;
+
+        if (tcsetattr(m_fd, TCSANOW, &tty) != 0) {
+            ClosePort();
+            return false;
+        }
+        tcflush(m_fd, TCIOFLUSH);
+        return true;
+    }
+
+    void ClosePort() {
+        m_pollTimer.Stop();
+        if (m_fd >= 0) {
+            close(m_fd);
+            m_fd = -1;
+        }
+    }
+
+    void OnConnect(wxCommandEvent&) {
+        if (m_fd >= 0) {
+            ClosePort();
+            m_btnConnect->SetLabel("Connect");
+            SetStatusText("Disconnected.");
+            return;
+        }
+        std::string dev = m_portCtrl->GetValue().ToStdString();
+        if (OpenPort(dev)) {
+            m_btnConnect->SetLabel("Disconnect");
+            SetStatusText("Connected to " + dev + " @ 115200 8N1");
+            m_pollTimer.Start(15);
+        } else {
+            wxMessageBox("Failed to open " + dev + "\nCheck permissions (dialout group) or USB cable.",
+                         "Serial Error", wxOK | wxICON_ERROR);
+        }
+    }
+
+    void SendCmd(char c) {
+        if (m_fd < 0) {
+            SetStatusText("Not connected! Click [Connect] first.");
+            return;
+        }
+        ssize_t n = write(m_fd, &c, 1);
+        (void)n;
+    }
+
+    void StartCapture(char cmd) {
+        if (m_fd < 0) {
+            SetStatusText("Not connected! Click [Connect] first.");
+            return;
+        }
+        m_samples.clear();
+        m_rxBuffer.clear();
+        m_capturing = true;
+        m_inCsvBlock = false;
+        SendCmd(cmd);
+        SetStatusText(wxString::Format("Capturing trace (%c)...", cmd));
+    }
+
+    void ParseCsvLine(const std::string& line) {
+        if (line.find("===CSV_START===") != std::string::npos) {
+            m_inCsvBlock = true;
+            m_samples.clear();
+            return;
+        }
+        if (line.find("===CSV_END===") != std::string::npos) {
+            m_inCsvBlock = false;
+            m_capturing = false;
+            wxString info = wxString::Format("Captured %u samples (%u ms) | Timestamp: %s",
+                                             (unsigned)m_samples.size(),
+                                             m_samples.empty() ? 0 : m_samples.back().t_ms,
+                                             wxDateTime::Now().Format("%Y-%m-%d %H:%M:%S"));
+            m_canvas->SetData(m_samples, info);
+            SetStatusText("Trace complete: " + info);
+            return;
+        }
+        if (!m_inCsvBlock || line.empty() || line[0] == 't') return;
+
+        std::stringstream ss(line);
+        std::string item;
+        std::vector<long> cols;
+        while (std::getline(ss, item, ',')) {
+            try {
+                cols.push_back(std::stol(item));
+            } catch (...) {
+                return;
+            }
+        }
+        if (cols.size() >= 7) {
+            TelemetrySample s;
+            s.t_ms     = (uint32_t)cols[0];
+            s.pwm_us   = (uint16_t)cols[1];
+            s.mag_sum  = (uint32_t)cols[2];
+            s.gyro_z   = (int16_t)cols[3];
+            s.jerk_sum = (uint32_t)cols[4];
+            s.shunt_mv = (uint16_t)cols[5];
+            s.state    = (uint8_t)cols[6];
+            m_samples.push_back(s);
+        }
+    }
+
+    void OnPollSerial(wxTimerEvent&) {
+        if (m_fd < 0) return;
+        char buf[512];
+        while (true) {
+            ssize_t n = read(m_fd, buf, sizeof(buf));
+            if (n > 0) {
+                m_rxBuffer.append(buf, (size_t)n);
+                size_t pos;
+                while ((pos = m_rxBuffer.find('\n')) != std::string::npos) {
+                    std::string line = m_rxBuffer.substr(0, pos);
+                    if (!line.empty() && line.back() == '\r') line.pop_back();
+                    m_rxBuffer.erase(0, pos + 1);
+                    ParseCsvLine(line);
+                }
+            } else {
+                break;
+            }
+        }
+    }
+
+    void OnSave(wxCommandEvent&) {
+        if (m_samples.empty()) {
+            wxMessageBox("No trace captured yet. Run a capture first!", "Empty Trace", wxOK | wxICON_INFORMATION);
+            return;
+        }
+        wxFileDialog dlg(this, "Save Oscillogram PNG (CSV saved alongside)", "", "door_trace_nominal.png",
+                         "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+        if (dlg.ShowModal() != wxID_OK) return;
+
+        wxString pngPath = dlg.GetPath();
+        wxFileName fn(pngPath);
+        fn.SetExt("csv");
+        wxString csvPath = fn.GetFullPath();
+
+        bool pngOk = m_canvas->SavePng(pngPath, 1200, 800);
+
+        std::ofstream ofs(csvPath.ToStdString().c_str());
+        ofs << "t_ms,pwm_us,mag_sum,gyro_z,jerk_sum,shunt_mv,state\n";
+        for (size_t i = 0; i < m_samples.size(); ++i) {
+            const TelemetrySample& s = m_samples[i];
+            ofs << s.t_ms << "," << s.pwm_us << "," << s.mag_sum << ","
+                << s.gyro_z << "," << s.jerk_sum << "," << s.shunt_mv << "," << (int)s.state << "\n";
+        }
+        ofs.close();
+
+        if (pngOk) {
+            SetStatusText("Saved: " + pngPath + " and " + csvPath);
+        }
+    }
 };
+
 class DoorScopeApp : public wxApp {
 public:
-bool OnInit() override {
-wxInitAllImageHandlers();
-MainFrame* frame = new MainFrame();
-frame->Show(true);
-return true;
-}
+    virtual bool OnInit() {
+        wxInitAllImageHandlers();
+        MainFrame* frame = new MainFrame();
+        frame->Show(true);
+        return true;
+    }
 };
+
 wxIMPLEMENT_APP(DoorScopeApp);
+
+
