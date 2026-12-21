@@ -63,7 +63,7 @@ Bei der Inbetriebnahme wurde der geräuschlose mechanische Arbeitsbereich zwisch
 | **Geschlossen (`l`)** | `1790` | `+3850, -840, -2830` | **`~7.500`** | `-24` *(Stillstand)* | `50` | `~210 mV` *(Endreibung)* |
 | **Hinderniskontakt** | `~1620` | Plateau (`~10.200`) | **Plateau (`d\|M\|/dt ≈ 0`)** | **Rückprall `-100+` → `0`** | **Peak `2.000 .. 3.000`** | **Anstieg `> 600 mV`** |
 
-![Olimex Door Drive Nominal Telemetry](docs/images/door_trace_nominal.png)
+![Olimex Türantriebs-Prüfstand — Nominale Telemetrie](docs/images/door_trace_nominal.png)
 
 ### Erwartete Mehrkanal-Telemetriekurven (Schließzyklus + Hindernis-Reversierung)
 > *Hinweis: Die folgenden Signalverläufe basieren auf den real gemessenen Eckwerten des Prüfstands (`1270..1790 µs`). In der nächsten Ausbaustufe werden diese Referenzkurven durch hochauflösende CSV-Aufzeichnungen aus der `wxWidgets`-Oszilloskop-Software ersetzt.*
