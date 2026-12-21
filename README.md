@@ -99,6 +99,8 @@ During initial bench characterization, silent mechanical travel without end-stop
      0ms             150ms                       480ms                  750ms
 ```
 
+![Olimex Door Drive Nominal Telemetry](docs/images/door_trace_nominal.png)
+
 ---
 
 ## 4. EN 16005 & IEC 61508 Safety Logic (FSM Design)
