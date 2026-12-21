@@ -141,7 +141,10 @@ avrdude -p atmega32u4 -c avr109 -P /dev/ttyACM0 -b 57600 -D -U flash:w:door_benc
 
 ### Interactive Terminal Control (minicom)
 
-bash minicom -D /dev/ttyUSB0 -b 115200 
+```bash 
+minicom -D /dev/ttyUSB0 -b 115200 
+```
+
 * [+] / [-] — Step PWM pulse by ±5 µs
 * [o] / [l] / [c] — Smoothly traverse to saved MIN, saved MAX, or CENTER (1500 µs)
 * [m] / [M] — Save current position as MIN or MAX in EEPROM (with range-interlock validation)
