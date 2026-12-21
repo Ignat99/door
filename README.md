@@ -67,6 +67,8 @@ During initial bench characterization, silent mechanical travel without end-stop
 | **Fully Closed (`l`)** | `1790` | `+3850, -840, -2830` | **`~7,500`** | `-24` *(stopped)* | `50` | `~210 mV` *(end drag)* |
 | **Obstacle Impact** | `~1620` | Frozen plateau (`~10,200`) | **Plateau (`d\|M\|/dt ≈ 0`)** | **Rebound `-100+` → `0`** | **Spike `2,000 .. 3,000`** | **Surge `> 600 mV`** |
 
+![Olimex Door Drive Nominal Telemetry](docs/images/door_trace_nominal.png)
+
 ### Projected Multi-Channel Telemetry Profiles (Closing Cycle + Obstacle Impact)
 > *Note: The waveforms below illustrate the expected multi-sensor correlation derived from our empirical bench measurements (`1270..1790 µs`). High-resolution CSV captures from the `wxWidgets` oscilloscope utility will replace these reference plots in the next iteration.*
 
@@ -98,8 +100,6 @@ During initial bench characterization, silent mechanical travel without end-stop
 110mV|_______/                                       \_____________________
      0ms             150ms                       480ms                  750ms
 ```
-
-![Olimex Door Drive Nominal Telemetry](docs/images/door_trace_nominal.png)
 
 ---
 
