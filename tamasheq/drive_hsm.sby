@@ -1,0 +1,18 @@
+[tasks]
+prove
+bmc
+
+[options]
+prove: mode prove
+bmc: mode bmc
+depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+ghdl --std=08 drive_controller_hsm.vhd -e drive_controller_hsm
+prep -top drive_controller_hsm
+
+[files]
+drive_controller_hsm.vhd

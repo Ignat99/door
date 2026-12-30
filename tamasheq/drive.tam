@@ -1,0 +1,34 @@
+# Контроллер привода (DriveController)
+Amănokal n-DriveController:
+    ila uint32_t faultCount = 0
+    izzar ad iggəš Operational
+
+    # Суперсостояние Operational
+    dăy Hsm_Top -> Operational:
+        SIG_ENTRY -> ad ăg "/* Включить питание силовой части */"
+        SIG_EXIT  -> ad əkkəs "/* Безопасно обесточить привод при любом выходе из Operational */"
+        izzar ad iggəš Idle
+
+        # Централизованный перехват аварий (Поз.1: Operational, Поз.2: Глагол, Поз.3: Fault, Поз.4: счетчик)
+        Operational a ad ăyšəd Fault ăggên
+        Operational a ad ərkən Fault ăggên
+
+        # Вложенные состояния внутри Operational (локатив dăy ă-Operational -> Operational)
+        dăy Operational -> Idle:
+            Idle a ad ăhwəy Moving
+            Idle a ad ăqqəl Reverse
+
+        dăy Operational -> Moving:
+            SIG_ENTRY -> ad ăg "/* Запустить ШИМ вперёд */"
+            SIG_EXIT  -> ad əkkəs "/* Остановить ШИМ */"
+            Moving a ad əbdəd Idle
+
+        dăy Operational -> Reverse:
+            SIG_ENTRY -> ad ăg "/* Запустить ШИМ назад */"
+            SIG_EXIT  -> ad əkkəs "/* Остановить ШИМ */"
+            Reverse a ad əbdəd Idle
+
+    # Состояние аварии
+    dăy Hsm_Top -> Fault:
+        SIG_ENTRY -> ad ăg "/* Активировать аппаратный тормоз */"
+        Fault a ad əkən Operational

@@ -1,0 +1,36 @@
+# Контроллер привода на поэтическом подмножестве Тамашек
+Amănokal n-DriveController:
+    ila uint32_t faultCount = 0
+    izzar ad iggəš əššəɣəl
+
+    # Суперсостояние: əššəɣəl (Работа / Operational)
+    dăy Hsm_Top -> əššəɣəl:
+        ugəš ehăn        -> ad ăg tihun əyyăn
+        azəgar dăy ăhăn  -> ad əkkəs tihun əyyăn
+        izzar ad iggəš oɣəl
+
+        # Централизованный перехват аварий (Поз.1: Сущ, Поз.2: Глагол, Поз.3: Объект, Поз.4: Счётчик ăggên)
+        əššəɣəl a ad ăyšəd amtəll ăggên
+        əššəɣəl a ad ərkən amtəll ăggên
+
+        # Состояние: oɣəl (Ожидание / Idle)
+        dăy əššəɣəl -> oɣəl:
+            oɣəl a ad ăhwəy asikəl
+            oɣəl a ad ăqqəl əssəḍarət
+
+        # Состояние: asikəl (Движение вперёд / Moving)
+        dăy əššəɣəl -> asikəl:
+            ugəš ehăn        -> ad ăg tihun əssin
+            azəgar dăy ăhăn  -> ad əkkəs tihun əssin
+            asikəl a ad əbdəd oɣəl
+
+        # Состояние: əssəḍarət (Движение назад / Reverse)
+        dăy əššəɣəl -> əssəḍarət:
+            ugəš ehăn        -> ad ăg tihun kăraḍ
+            azəgar dăy ăhăn  -> ad əkkəs tihun kăraḍ
+            əssəḍarət a ad əbdəd oɣəl
+
+    # Состояние: amtəll (Ошибка / Fault)
+    dăy Hsm_Top -> amtəll:
+        ugəš ehăn        -> ad ăg tihun əkkoẓ
+        amtəll a ad əkən əššəɣəl

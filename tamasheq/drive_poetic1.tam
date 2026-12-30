@@ -1,0 +1,33 @@
+Amănokal n-DriveController:
+    wăr ila əmtəll
+    izzar ad iggəš əššəɣəl
+
+    # Суперсостояние: əššəɣəl (Работа) внутри Afălla (Вершины/Корня)
+    dăy ăfălla n-əššəɣəl:
+        făl ugəš ehăn, ad ăg tihun əyyăn
+        făl azəgar dăy ăhăn, ad əkkəs tihun əyyăn
+        izzar ad iggəš oɣəl
+
+        # Перехват аварий в состояние amtəll (Ошибка) с инкрементом счётчика (ăggên)
+        əššəɣəl a ad ăyšəd amtəll ăggên
+        əššəɣəl a ad ərkən amtəll ăggên
+
+        # Вложенные состояния внутри əššəɣəl (Работы)
+        dăy əššəɣəl n-oɣəl:
+            oɣəl a ad ăhwəy asikəl
+            oɣəl a ad ăqqəl əssəḍarət
+
+        dăy əššəɣəl n-asikəl:
+            făl ugəš ehăn, ad ăg tihun əssin
+            făl azəgar dăy ăhăn, ad əkkəs tihun əssin
+            asikəl a ad əbdəd oɣəl
+
+        dăy əššəɣəl n-əssəḍarət:
+            făl ugəš ehăn, ad ăg tihun kăraḍ
+            făl azəgar dăy ăhăn, ad əkkəs tihun kăraḍ
+            əssəḍarət a ad əbdəd oɣəl
+
+    # Состояние: amtəll (Ошибка) внутри Afălla (Вершины)
+    dăy ăfălla n-amtəll:
+        făl ugəš ehăn, ad ăg tihun əkkoẓ
+        amtəll a ad əkən əššəɣəl
