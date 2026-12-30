@@ -1,0 +1,4 @@
+# Загрузка VHDL-2008 через ghdl-yosys-plugin и синтез под Xilinx 7-series (EXANIC-X10)
+ghdl --std=08 drive_controller_hsm.vhd -e drive_controller_hsm
+synth_xilinx -family xc7 -top drive_controller_hsm
+write_json drive_controller_hsm.json
